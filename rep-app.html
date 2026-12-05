@@ -256,7 +256,7 @@ body{margin:0;background:var(--bg);color:var(--text);padding-bottom:100px}
 <div id="toast" class="toast"></div>
 
 <script>
-const WEB_APP_URL="https://script.google.com/macros/s/AKfycbwxTDxLwbjLgafIdfJKQCweFc4KGSWDCaOztlxg1G9V3SGYJkfJA3OIwYdfRC_JIVQyYg/exec";
+const WEB_APP_URL="https://script.google.com/macros/s/AKfycbw9pzs7Bbz2A4mi4uGR8FKOsm2qCgfCwDHY1UGTRSqM64j4uZiEhwWRxuY0Lm-AbiUZkg/exec";
 const LOCK_KEYWORDS_NORM=["شبراوى","راقي","محمد","محمود"];
 let currentRep="",currentPin="",currentOrdersCache=[],defaultCommRate=25,activeFilter="all",searchQuery="",pendingModalData=null,privateModalRow=null,sortMode="manual",manualOrder={},liveInterval=null,lastLocation=null;
 
@@ -590,6 +590,55 @@ async function sendUpdateToSheet(rowIndex,statusVal,priceStr,notes){
     if(btn){btn.disabled=false;btn.innerText="تأكيد"}renderOrders();
   }
 }
+</script>
+  <script>
+// ===== V27 - المندوب بيقفل معلق، ويعدل قبل الاعتماد =====
+// 1) لما المندوب يدوس "قفل" - ابعت للمعلق، مش للشيت
+window.V27_repClose = async function(order){
+  // order = {phone, client, price, ship, status, note, origRow}
+  let repName = localStorage.getItem('rep_name') || document.getElementById('repName')?.value || "";
+  let sheetName = "1/" + (new Date().getMonth()+1) + "/" + new Date().getFullYear(); // ورقة الشهر
+  let res = await fetch(WEB_APP_URL, {method:'POST', mode:'no-cors', body: JSON.stringify({
+    action:"submitClosePending", repName, sheetName,
+    phone: order.phone, client: order.client, price: order.price, ship: order.ship,
+    status: order.status||"تم التسليم", note: order.note||"", origRow: order.origRow||""
+  })});
+  alert('✅ تم التقفيل\n⏳ بانتظار اعتماد الإدارة - مش هيسمع في الشيت إلا لما المدير يعتمد');
+  // اعرضه عنده كـ "معلق" مش "اتسجل"
+  V27_showMyPending();
+};
+
+// 2) المندوب يعدل تقفيله قبل الاعتماد
+window.V27_repEditClose = async function(id){
+  let newPrice = prompt('السعر الجديد؟');
+  if(newPrice===null) return;
+  let newNote = prompt('ملاحظة جديدة؟', '');
+  if(newNote===null) return;
+  await fetch(WEB_APP_URL, {method:'POST', mode:'no-cors', body: JSON.stringify({
+    action:"updatePendingClose", id, price: parseFloat(newPrice)||0, note: newNote
+  })});
+  alert('✅ تم التعديل - لسه معلق، مستني الاعتماد');
+  V27_showMyPending();
+};
+
+// 3) اعرض تقفيلاتي المعلقة
+window.V27_showMyPending = async function(){
+  let repName = localStorage.getItem('rep_name') || "";
+  if(!repName) return;
+  let res = await fetch(`${WEB_APP_URL}?action=getPendingCloses&_t=${Date.now()}`).then(r=>r.json()).catch(()=>null);
+  let mine = (res?.pending||[]).filter(p=>p.rep===repName);
+  let box = document.getElementById('v27_myPending');
+  if(!box){ box=document.createElement('div'); box.id='v27_myPending'; document.body.prepend(box); }
+  if(!mine.length){ box.innerHTML=''; return; }
+  box.innerHTML = `<div style="background:#f59e0b22;border:2px solid #f59e0b;border-radius:12px;padding:10px;margin:10px">
+  <b>⏳ تقفيلك المعلق (${mine.length}) - مستني اعتماد الإدارة - تقدر تعدله</b>
+  ${mine.map(p=>`<div style="background:#0f172a;padding:8px;border-radius:10px;margin:6px 0">👤 ${p.client} - 💰 ${p.price} - ${p.status}<br>
+  <button onclick="V27_repEditClose('${p.id}')" style="background:#f59e0b;border:none;padding:6px 12px;border-radius:8px;font-weight:800">✏️ عدّل قبل الاعتماد</button></div>`).join("")}
+  </div>`;
+};
+setInterval(V27_showMyPending, 30000);
+setTimeout(V27_showMyPending, 2000);
+console.log('V27 rep app pending loaded');
 </script>
 </body>
 </html>
